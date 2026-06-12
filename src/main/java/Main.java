@@ -17,14 +17,13 @@ public class Main {
             else{
                 System.out.println(input.substring(5) + ": not found");
             }
-
-            // if(input.equals("exit")) {
-            //     break;
-            // }else if(input.startsWith("echo ")){
-            //     System.out.println(input.substring(5));
-            // }else{
-            //     System.out.println(input + ": command not found");
-            // }
+            if(input.equals("exit")) {
+                break;
+            }else if(input.startsWith("echo ")){
+                System.out.println(input.substring(5));
+            }else{
+                System.out.println(input + ": command not found");
+            }
             
         }
     }
