@@ -7,9 +7,9 @@ public class Main {
             System.out.print("$ ");
             String input = sc.nextLine();
 
-            if(input.equals("exit")) {
+            if(input.equals("type exit")) {
                 System.out.println("exit is a shell builtin");
-            }else if(input.equals("echo")) {
+            }else if(input.equals("type echo")) {
                 System.out.println("echo is a shell builtin");
             }else{
                 System.out.println(input + ": command not found");
