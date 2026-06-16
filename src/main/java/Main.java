@@ -33,8 +33,8 @@ public class Main {
 
                 boolean found = false;
 
-                for (int i = 0; i < dirs.length; i++) {
-                    File file = new File(dirs[i], command);
+                for (String dir : dirs) {
+                    File file = new File(dir, command);
 
                     if (file.exists() && file.canExecute()) {
                         System.out.println(command + " is " + file.getAbsolutePath());
@@ -49,38 +49,29 @@ public class Main {
 
             } else {
 
-                // Split input into command + arguments
                 String[] parts = input.split(" ");
                 String command = parts[0];
 
                 String path = System.getenv("PATH");
                 String[] dirs = path.split(File.pathSeparator);
 
-                File executable = null;
+                boolean found = false;
 
-                // Search PATH for executable
-                for (int i = 0; i < dirs.length; i++) {
-                    File file = new File(dirs[i], command);
+                for (String dir : dirs) {
+                    File file = new File(dir, command);
 
                     if (file.exists() && file.canExecute()) {
-                        executable = file;
+                        found = true;
                         break;
                     }
                 }
 
-                if (executable != null) {
-
-                    // Replace command name with full path
-                    parts[0] = executable.getAbsolutePath();
-
+                if (found) {
                     ProcessBuilder pb = new ProcessBuilder(parts);
-
-                    // Show program output directly in shell
                     pb.inheritIO();
 
                     Process p = pb.start();
                     p.waitFor();
-
                 } else {
                     System.out.println(command + ": command not found");
                 }
