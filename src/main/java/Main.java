@@ -28,6 +28,8 @@ public class Main {
                     }
                 }
 
+                touchFile(parsedCommand.stderrFile);
+
             } else if (input.equals("type echo")) {
                 System.out.println("echo is a shell builtin");
 
@@ -65,6 +67,10 @@ public class Main {
                     try (PrintStream out = new PrintStream(new FileOutputStream(parsedCommand.stdoutFile, parsedCommand.appendStdout))) {
                         out.println(command + " is " + resolvedPath);
                     }
+                }
+
+                if (found) {
+                    touchFile(parsedCommand.stderrFile);
                 }
 
             } else {
@@ -219,6 +225,14 @@ public class Main {
         } else {
             try (PrintStream err = new PrintStream(stderrFile)) {
                 err.println(message);
+            }
+        }
+    }
+
+    private static void touchFile(File file) throws Exception {
+        if (file != null) {
+            try (PrintStream ignored = new PrintStream(file)) {
+                // create/truncate empty file
             }
         }
     }
