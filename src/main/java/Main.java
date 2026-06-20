@@ -1,5 +1,6 @@
 import java.util.Scanner;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,14 +23,8 @@ public class Main {
                 if (parsedCommand.stdoutFile == null) {
                     System.out.println(output);
                 } else {
-                    try (PrintStream out = new PrintStream(parsedCommand.stdoutFile)) {
+                    try (PrintStream out = new PrintStream(new FileOutputStream(parsedCommand.stdoutFile, parsedCommand.appendStdout))) {
                         out.println(output);
-                    }
-                }
-
-                if (parsedCommand.stderrFile != null) {
-                    try (PrintStream err = new PrintStream(parsedCommand.stderrFile)) {
-                        // create/truncate stderr redirection target for builtin commands
                     }
                 }
 
@@ -67,7 +62,7 @@ public class Main {
                 } else if (parsedCommand.stdoutFile == null) {
                     System.out.println(command + " is " + resolvedPath);
                 } else {
-                    try (PrintStream out = new PrintStream(parsedCommand.stdoutFile)) {
+                    try (PrintStream out = new PrintStream(new FileOutputStream(parsedCommand.stdoutFile, parsedCommand.appendStdout))) {
                         out.println(command + " is " + resolvedPath);
                     }
                 }
@@ -103,6 +98,8 @@ public class Main {
 
                     if (parsedCommand.stdoutFile == null) {
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    } else if (parsedCommand.appendStdout) {
+                        pb.redirectOutput(ProcessBuilder.Redirect.appendTo(parsedCommand.stdoutFile));
                     } else {
                         pb.redirectOutput(parsedCommand.stdoutFile);
                     }
@@ -125,28 +122,50 @@ public class Main {
         boolean inDoubleQuotes = false;
         boolean buildingArgument = false;
         boolean expectingStdoutFile = false;
+        boolean appendStdout = false;
         boolean expectingStderrFile = false;
 
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
 
-            if (!inSingleQuotes && !inDoubleQuotes && ch == '1' && !buildingArgument && i + 1 < input.length() && input.charAt(i + 1) == '>') {
+            if (!inSingleQuotes && !inDoubleQuotes && ch == '1' && !buildingArgument && i + 2 < input.length() && input.charAt(i + 1) == '>' && input.charAt(i + 2) == '>') {
                 expectingStdoutFile = true;
+                appendStdout = true;
+                expectingStderrFile = false;
+                i += 2;
+            } else if (!inSingleQuotes && !inDoubleQuotes && ch == '1' && !buildingArgument && i + 1 < input.length() && input.charAt(i + 1) == '>') {
+                expectingStdoutFile = true;
+                appendStdout = false;
                 expectingStderrFile = false;
                 i++;
             } else if (!inSingleQuotes && !inDoubleQuotes && ch == '2' && !buildingArgument && i + 1 < input.length() && input.charAt(i + 1) == '>') {
                 expectingStderrFile = true;
                 expectingStdoutFile = false;
+                appendStdout = false;
+                i++;
+            } else if (!inSingleQuotes && !inDoubleQuotes && ch == '>' && i + 1 < input.length() && input.charAt(i + 1) == '>') {
+                if (buildingArgument) {
+                    finishToken(parsedCommand, current, expectingStdoutFile, expectingStderrFile, appendStdout);
+                    expectingStdoutFile = false;
+                    expectingStderrFile = false;
+                    appendStdout = false;
+                    buildingArgument = false;
+                }
+                expectingStdoutFile = true;
+                appendStdout = true;
+                expectingStderrFile = false;
                 i++;
             } else if (!inSingleQuotes && !inDoubleQuotes && ch == '>') {
                 if (buildingArgument) {
-                    finishToken(parsedCommand, current, expectingStdoutFile, expectingStderrFile);
+                    finishToken(parsedCommand, current, expectingStdoutFile, expectingStderrFile, appendStdout);
                     expectingStdoutFile = false;
                     expectingStderrFile = false;
+                    appendStdout = false;
                     buildingArgument = false;
                 }
                 expectingStdoutFile = true;
                 expectingStderrFile = false;
+                appendStdout = false;
             } else if (ch == '\\' && inDoubleQuotes && i + 1 < input.length() && canEscapeInDoubleQuotes(input.charAt(i + 1))) {
                 current.append(input.charAt(++i));
                 buildingArgument = true;
@@ -161,9 +180,10 @@ public class Main {
                 buildingArgument = true;
             } else if (Character.isWhitespace(ch) && !inSingleQuotes && !inDoubleQuotes) {
                 if (buildingArgument) {
-                    finishToken(parsedCommand, current, expectingStdoutFile, expectingStderrFile);
+                    finishToken(parsedCommand, current, expectingStdoutFile, expectingStderrFile, appendStdout);
                     expectingStdoutFile = false;
                     expectingStderrFile = false;
+                    appendStdout = false;
                     buildingArgument = false;
                 }
             } else {
@@ -173,17 +193,18 @@ public class Main {
         }
 
         if (buildingArgument) {
-            finishToken(parsedCommand, current, expectingStdoutFile, expectingStderrFile);
+            finishToken(parsedCommand, current, expectingStdoutFile, expectingStderrFile, appendStdout);
         }
 
         return parsedCommand;
     }
 
-    private static void finishToken(ParsedCommand parsedCommand, StringBuilder current, boolean expectingStdoutFile, boolean expectingStderrFile) {
+    private static void finishToken(ParsedCommand parsedCommand, StringBuilder current, boolean expectingStdoutFile, boolean expectingStderrFile, boolean appendStdout) {
         String token = current.toString();
 
         if (expectingStdoutFile) {
             parsedCommand.stdoutFile = new File(token);
+            parsedCommand.appendStdout = appendStdout;
         } else if (expectingStderrFile) {
             parsedCommand.stderrFile = new File(token);
         } else {
@@ -210,5 +231,6 @@ public class Main {
         private final List<String> arguments = new ArrayList<>();
         private File stdoutFile;
         private File stderrFile;
+        private boolean appendStdout;
     }
 }
