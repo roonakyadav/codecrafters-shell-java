@@ -65,9 +65,9 @@ public class Main {
                     writeError(null, false, "cd: missing operand");
                 } else {
                     String target = parsedCommand.arguments.get(1);
-                    File targetDir = new File(target);
+                    File targetDir = resolvePath(target);
 
-                    if (targetDir.isAbsolute() && targetDir.exists() && targetDir.isDirectory()) {
+                    if (targetDir.exists() && targetDir.isDirectory()) {
                         currentDirectory = targetDir;
                     } else {
                         writeError(null, false, "cd: " + target + ": No such file or directory");
@@ -459,9 +459,9 @@ public class Main {
             } else if (name.equals("cd")) {
                 if (command.arguments.size() >= 2) {
                     String target = command.arguments.get(1);
-                    File targetDir = new File(target);
+                    File targetDir = resolvePath(target);
 
-                    if (targetDir.isAbsolute() && targetDir.exists() && targetDir.isDirectory()) {
+                    if (targetDir.exists() && targetDir.isDirectory()) {
                         currentDirectory = targetDir;
                     } else {
                         writeError(command.stderrFile, command.appendStderr, "cd: " + target + ": No such file or directory");
@@ -589,6 +589,16 @@ public class Main {
                 out.println(output);
             }
         }
+    }
+
+    private static File resolvePath(String target) {
+        File path = new File(target);
+
+        if (path.isAbsolute()) {
+            return path;
+        }
+
+        return new File(currentDirectory, target);
     }
 
     private static boolean commandExists(String command) {
