@@ -48,6 +48,12 @@ public class Main {
             } else if (input.equals("type jobs")) {
                 System.out.println("jobs is a shell builtin");
 
+            } else if (input.equals("type pwd")) {
+                System.out.println("pwd is a shell builtin");
+
+            } else if (input.equals("pwd")) {
+                System.out.println(System.getProperty("user.dir"));
+
             } else if (input.equals("jobs")) {
                 for (int i = 0; i < jobs.size(); i++) {
                     System.out.println(formatJob(jobs.get(i), i == jobs.size() - 1, i == jobs.size() - 2));
@@ -356,7 +362,7 @@ public class Main {
     }
 
     private static boolean isBuiltinCommand(String command) {
-        return command.equals("echo") || command.equals("type") || command.equals("jobs") || command.equals("exit");
+        return command.equals("echo") || command.equals("type") || command.equals("jobs") || command.equals("exit") || command.equals("pwd");
     }
 
     private static void executeExternalPipeline(List<ParsedCommand> commands) throws Exception {
@@ -426,6 +432,9 @@ public class Main {
                 runTypeBuiltin(command, outputFile);
             } else if (name.equals("jobs")) {
                 runJobsBuiltin(command, outputFile);
+            } else if (name.equals("pwd")) {
+                writeTextOutput(System.getProperty("user.dir"), outputFile, command.appendStdout);
+                prepareRedirectFile(command.stderrFile, command.appendStderr);
             } else if (name.equals("exit")) {
                 // exit inside a pipeline should not terminate the shell process
             } else {
@@ -488,6 +497,8 @@ public class Main {
             output = "type is a shell builtin";
         } else if (target.equals("jobs")) {
             output = "jobs is a shell builtin";
+        } else if (target.equals("pwd")) {
+            output = "pwd is a shell builtin";
         } else {
             String path = System.getenv("PATH");
             String[] dirs = path.split(File.pathSeparator);
