@@ -47,8 +47,8 @@ public class Main {
                 System.out.println("jobs is a shell builtin");
 
             } else if (input.equals("jobs")) {
-                for (Job job : jobs) {
-                    System.out.println(formatJob(job));
+                for (int i = 0; i < jobs.size(); i++) {
+                    System.out.println(formatJob(jobs.get(i), i == jobs.size() - 1, i == jobs.size() - 2));
                 }
 
             } else if (input.startsWith("type ")) {
@@ -280,8 +280,9 @@ public class Main {
         }
     }
 
-    private static String formatJob(Job job) {
-        return "[" + job.number + "]+  " + padRight(job.status, 24) + " " + job.command;
+    private static String formatJob(Job job, boolean isCurrent, boolean isPrevious) {
+        String marker = isCurrent ? "+" : isPrevious ? "-" : " ";
+        return "[" + job.number + "]" + marker + "  " + padRight(job.status, 24) + " " + job.command;
     }
 
     private static String padRight(String value, int width) {
