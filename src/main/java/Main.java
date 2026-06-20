@@ -7,6 +7,7 @@ import java.util.List;
 
 public class Main {
     private static final List<Job> jobs = new ArrayList<>();
+    private static File currentDirectory = new File(System.getProperty("user.dir"));
 
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
@@ -51,8 +52,27 @@ public class Main {
             } else if (input.equals("type pwd")) {
                 System.out.println("pwd is a shell builtin");
 
+            } else if (input.equals("type cd")) {
+                System.out.println("cd is a shell builtin");
+
             } else if (input.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
+                System.out.println(currentDirectory.getAbsolutePath());
+
+            } else if (input.equals("cd") || input.startsWith("cd ")) {
+                ParsedCommand parsedCommand = parseCommandLine(input);
+
+                if (parsedCommand.arguments.size() < 2) {
+                    writeError(null, false, "cd: missing operand");
+                } else {
+                    String target = parsedCommand.arguments.get(1);
+                    File targetDir = new File(target);
+
+                    if (targetDir.isAbsolute() && targetDir.exists() && targetDir.isDirectory()) {
+                        currentDirectory = targetDir;
+                    } else {
+                        writeError(null, false, "cd: " + target + ": No such file or directory");
+                    }
+                }
 
             } else if (input.equals("jobs")) {
                 for (int i = 0; i < jobs.size(); i++) {
@@ -131,6 +151,7 @@ public class Main {
                 if (found) {
                     ProcessBuilder pb = new ProcessBuilder(parts);
                     pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                    pb.directory(currentDirectory);
                     if (parsedCommand.stderrFile == null) {
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     } else if (parsedCommand.appendStderr) {
@@ -362,7 +383,7 @@ public class Main {
     }
 
     private static boolean isBuiltinCommand(String command) {
-        return command.equals("echo") || command.equals("type") || command.equals("jobs") || command.equals("exit") || command.equals("pwd");
+        return command.equals("echo") || command.equals("type") || command.equals("jobs") || command.equals("exit") || command.equals("pwd") || command.equals("cd");
     }
 
     private static void executeExternalPipeline(List<ParsedCommand> commands) throws Exception {
@@ -433,8 +454,21 @@ public class Main {
             } else if (name.equals("jobs")) {
                 runJobsBuiltin(command, outputFile);
             } else if (name.equals("pwd")) {
-                writeTextOutput(System.getProperty("user.dir"), outputFile, command.appendStdout);
+                writeTextOutput(currentDirectory.getAbsolutePath(), outputFile, command.appendStdout);
                 prepareRedirectFile(command.stderrFile, command.appendStderr);
+            } else if (name.equals("cd")) {
+                if (command.arguments.size() >= 2) {
+                    String target = command.arguments.get(1);
+                    File targetDir = new File(target);
+
+                    if (targetDir.isAbsolute() && targetDir.exists() && targetDir.isDirectory()) {
+                        currentDirectory = targetDir;
+                    } else {
+                        writeError(command.stderrFile, command.appendStderr, "cd: " + target + ": No such file or directory");
+                    }
+                } else {
+                    writeError(command.stderrFile, command.appendStderr, "cd: missing operand");
+                }
             } else if (name.equals("exit")) {
                 // exit inside a pipeline should not terminate the shell process
             } else {
@@ -449,6 +483,7 @@ public class Main {
                 } else {
                     builder.redirectInput(ProcessBuilder.Redirect.INHERIT);
                 }
+                builder.directory(currentDirectory);
 
                 if (command.stderrFile == null) {
                     builder.redirectError(ProcessBuilder.Redirect.INHERIT);
@@ -499,6 +534,8 @@ public class Main {
             output = "jobs is a shell builtin";
         } else if (target.equals("pwd")) {
             output = "pwd is a shell builtin";
+        } else if (target.equals("cd")) {
+            output = "cd is a shell builtin";
         } else {
             String path = System.getenv("PATH");
             String[] dirs = path.split(File.pathSeparator);
