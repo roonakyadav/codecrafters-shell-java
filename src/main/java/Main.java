@@ -51,6 +51,14 @@ public class Main {
                     System.out.println(formatJob(jobs.get(i), i == jobs.size() - 1, i == jobs.size() - 2));
                 }
 
+                for (int i = 0; i < jobs.size(); ) {
+                    if (!jobs.get(i).process.isAlive()) {
+                        jobs.remove(i);
+                    } else {
+                        i++;
+                    }
+                }
+
             } else if (input.startsWith("type ")) {
                 ParsedCommand parsedCommand = parseCommandLine(input);
                 String command = parsedCommand.arguments.get(1);
@@ -90,7 +98,7 @@ public class Main {
                 ParsedCommand parsedCommand = parseCommandLine(input);
                 List<String> parts = parsedCommand.arguments;
                 boolean background = !parts.isEmpty() && parts.get(parts.size() - 1).equals("&");
-                String backgroundCommand = background ? input.trim() : null;
+                String backgroundCommand = background ? input.trim().substring(0, input.trim().length() - 1).trim() : null;
 
                 if (background) {
                     parts.remove(parts.size() - 1);
@@ -135,7 +143,7 @@ public class Main {
 
                     if (background) {
                         int jobNumber = nextJobNumber.getAndIncrement();
-                        jobs.add(new Job(jobNumber, p.pid(), backgroundCommand));
+                        jobs.add(new Job(jobNumber, p.pid(), p, backgroundCommand));
                         System.out.println("[" + jobNumber + "] " + p.pid());
                     } else {
                         p.waitFor();
@@ -283,7 +291,8 @@ public class Main {
 
     private static String formatJob(Job job, boolean isCurrent, boolean isPrevious) {
         String marker = isCurrent ? "+" : isPrevious ? "-" : " ";
-        return "[" + job.number + "]" + marker + "  " + padRight(job.status, 24) + " " + job.command;
+        String command = job.command + (job.process.isAlive() ? " &" : "");
+        return "[" + job.number + "]" + marker + "  " + padRight(job.process.isAlive() ? "Running" : "Done", 24) + " " + command;
     }
 
     private static String padRight(String value, int width) {
@@ -309,12 +318,13 @@ public class Main {
     private static class Job {
         private final int number;
         private final long pid;
+        private final Process process;
         private final String command;
-        private final String status = "Running";
 
-        private Job(int number, long pid, String command) {
+        private Job(int number, long pid, Process process, String command) {
             this.number = number;
             this.pid = pid;
+            this.process = process;
             this.command = command;
         }
     }
