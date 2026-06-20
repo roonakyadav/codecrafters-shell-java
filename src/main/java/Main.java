@@ -88,15 +88,19 @@ public class Main {
         List<String> args = new ArrayList<>();
         StringBuilder current = new StringBuilder();
         boolean inSingleQuotes = false;
+        boolean inDoubleQuotes = false;
         boolean buildingArgument = false;
 
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
 
-            if (ch == '\'') {
+            if (ch == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
                 buildingArgument = true;
-            } else if (Character.isWhitespace(ch) && !inSingleQuotes) {
+            } else if (ch == '"' && !inSingleQuotes) {
+                inDoubleQuotes = !inDoubleQuotes;
+                buildingArgument = true;
+            } else if (Character.isWhitespace(ch) && !inSingleQuotes && !inDoubleQuotes) {
                 if (buildingArgument) {
                     args.add(current.toString());
                     current.setLength(0);
