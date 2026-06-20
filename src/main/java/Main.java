@@ -1,5 +1,6 @@
 import java.util.Scanner;
 import java.io.File;
+import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,8 +16,16 @@ public class Main {
                 break;
 
             } else if (input.startsWith("echo ")) {
-                List<String> parts = parseArguments(input);
-                System.out.println(String.join(" ", parts.subList(1, parts.size())));
+                ParsedCommand parsedCommand = parseCommandLine(input);
+                String output = String.join(" ", parsedCommand.arguments.subList(1, parsedCommand.arguments.size()));
+
+                if (parsedCommand.stdoutFile == null) {
+                    System.out.println(output);
+                } else {
+                    try (PrintStream out = new PrintStream(parsedCommand.stdoutFile)) {
+                        out.println(output);
+                    }
+                }
 
             } else if (input.equals("type echo")) {
                 System.out.println("echo is a shell builtin");
@@ -52,7 +61,8 @@ public class Main {
 
             } else {
 
-                List<String> parts = parseArguments(input);
+                ParsedCommand parsedCommand = parseCommandLine(input);
+                List<String> parts = parsedCommand.arguments;
                 String command = parts.get(0);
 
                 String path = System.getenv("PATH");
@@ -71,7 +81,14 @@ public class Main {
 
                 if (found) {
                     ProcessBuilder pb = new ProcessBuilder(parts);
-                    pb.inheritIO();
+                    pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                    if (parsedCommand.stdoutFile == null) {
+                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    } else {
+                        pb.redirectOutput(parsedCommand.stdoutFile);
+                    }
 
                     Process p = pb.start();
                     p.waitFor();
@@ -84,17 +101,28 @@ public class Main {
         sc.close();
     }
 
-    private static List<String> parseArguments(String input) {
-        List<String> args = new ArrayList<>();
+    private static ParsedCommand parseCommandLine(String input) {
+        ParsedCommand parsedCommand = new ParsedCommand();
         StringBuilder current = new StringBuilder();
         boolean inSingleQuotes = false;
         boolean inDoubleQuotes = false;
         boolean buildingArgument = false;
+        boolean expectingStdoutFile = false;
 
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
 
-            if (ch == '\\' && inDoubleQuotes && i + 1 < input.length() && canEscapeInDoubleQuotes(input.charAt(i + 1))) {
+            if (!inSingleQuotes && !inDoubleQuotes && ch == '1' && !buildingArgument && i + 1 < input.length() && input.charAt(i + 1) == '>') {
+                expectingStdoutFile = true;
+                i++;
+            } else if (!inSingleQuotes && !inDoubleQuotes && ch == '>') {
+                if (buildingArgument) {
+                    finishToken(parsedCommand, current, expectingStdoutFile);
+                    expectingStdoutFile = false;
+                    buildingArgument = false;
+                }
+                expectingStdoutFile = true;
+            } else if (ch == '\\' && inDoubleQuotes && i + 1 < input.length() && canEscapeInDoubleQuotes(input.charAt(i + 1))) {
                 current.append(input.charAt(++i));
                 buildingArgument = true;
             } else if (ch == '\\' && !inSingleQuotes && !inDoubleQuotes && i + 1 < input.length()) {
@@ -108,8 +136,8 @@ public class Main {
                 buildingArgument = true;
             } else if (Character.isWhitespace(ch) && !inSingleQuotes && !inDoubleQuotes) {
                 if (buildingArgument) {
-                    args.add(current.toString());
-                    current.setLength(0);
+                    finishToken(parsedCommand, current, expectingStdoutFile);
+                    expectingStdoutFile = false;
                     buildingArgument = false;
                 }
             } else {
@@ -119,13 +147,27 @@ public class Main {
         }
 
         if (buildingArgument) {
-            args.add(current.toString());
+            finishToken(parsedCommand, current, expectingStdoutFile);
         }
 
-        return args;
+        return parsedCommand;
+    }
+
+    private static void finishToken(ParsedCommand parsedCommand, StringBuilder current, boolean expectingStdoutFile) {
+        if (expectingStdoutFile) {
+            parsedCommand.stdoutFile = new File(current.toString());
+        } else {
+            parsedCommand.arguments.add(current.toString());
+        }
+        current.setLength(0);
     }
 
     private static boolean canEscapeInDoubleQuotes(char ch) {
         return ch == '$' || ch == '`' || ch == '"' || ch == '\\' || ch == '\n';
+    }
+
+    private static class ParsedCommand {
+        private final List<String> arguments = new ArrayList<>();
+        private File stdoutFile;
     }
 }
