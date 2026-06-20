@@ -292,65 +292,42 @@ public class Main {
     }
 
     private static void executePipeline(String input) throws Exception {
-        int separator = findPipelineSeparator(input);
-        String leftInput = input.substring(0, separator);
-        String rightInput = input.substring(separator + 1);
+        List<String> segments = splitPipelineSegments(input);
+        List<ParsedCommand> commands = new ArrayList<>();
 
-        ParsedCommand leftCommand = parseCommandLine(leftInput);
-        ParsedCommand rightCommand = parseCommandLine(rightInput);
+        for (String segment : segments) {
+            ParsedCommand parsedCommand = parseCommandLine(segment);
+            if (!parsedCommand.arguments.isEmpty()) {
+                commands.add(parsedCommand);
+            }
+        }
 
-        if (leftCommand.arguments.isEmpty() || rightCommand.arguments.isEmpty()) {
+        if (commands.size() < 2) {
             return;
         }
 
-        if (!commandExists(leftCommand.arguments.get(0))) {
-            writeError(leftCommand.stderrFile, leftCommand.appendStderr, leftCommand.arguments.get(0) + ": command not found");
-            return;
+        boolean hasBuiltin = false;
+        for (ParsedCommand command : commands) {
+            if (isBuiltinCommand(command.arguments.get(0))) {
+                hasBuiltin = true;
+                break;
+            }
         }
 
-        if (!commandExists(rightCommand.arguments.get(0))) {
-            writeError(rightCommand.stderrFile, rightCommand.appendStderr, rightCommand.arguments.get(0) + ": command not found");
-            return;
-        }
-
-        ProcessBuilder leftBuilder = new ProcessBuilder(leftCommand.arguments);
-        leftBuilder.redirectInput(ProcessBuilder.Redirect.INHERIT);
-        if (leftCommand.stderrFile == null) {
-            leftBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-        } else if (leftCommand.appendStderr) {
-            leftBuilder.redirectError(ProcessBuilder.Redirect.appendTo(leftCommand.stderrFile));
+        if (hasBuiltin) {
+            executePipelineWithBuiltins(commands);
         } else {
-            leftBuilder.redirectError(leftCommand.stderrFile);
-        }
-
-        ProcessBuilder rightBuilder = new ProcessBuilder(rightCommand.arguments);
-        if (rightCommand.stderrFile == null) {
-            rightBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-        } else if (rightCommand.appendStderr) {
-            rightBuilder.redirectError(ProcessBuilder.Redirect.appendTo(rightCommand.stderrFile));
-        } else {
-            rightBuilder.redirectError(rightCommand.stderrFile);
-        }
-
-        if (rightCommand.stdoutFile == null) {
-            rightBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-        } else if (rightCommand.appendStdout) {
-            rightBuilder.redirectOutput(ProcessBuilder.Redirect.appendTo(rightCommand.stdoutFile));
-        } else {
-            rightBuilder.redirectOutput(rightCommand.stdoutFile);
-        }
-
-        List<Process> processes = ProcessBuilder.startPipeline(List.of(leftBuilder, rightBuilder));
-        for (Process process : processes) {
-            process.waitFor();
+            executeExternalPipeline(commands);
         }
     }
 
     private static boolean isPipeline(String input) {
-        return findPipelineSeparator(input) >= 0;
+        return splitPipelineSegments(input).size() > 1;
     }
 
-    private static int findPipelineSeparator(String input) {
+    private static List<String> splitPipelineSegments(String input) {
+        List<String> segments = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
         boolean inSingleQuotes = false;
         boolean inDoubleQuotes = false;
 
@@ -358,17 +335,212 @@ public class Main {
             char ch = input.charAt(i);
 
             if (ch == '\\' && !inSingleQuotes && !inDoubleQuotes && i + 1 < input.length()) {
-                i++;
+                current.append(ch);
+                current.append(input.charAt(++i));
             } else if (ch == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
+                current.append(ch);
             } else if (ch == '"' && !inSingleQuotes) {
                 inDoubleQuotes = !inDoubleQuotes;
+                current.append(ch);
             } else if (ch == '|' && !inSingleQuotes && !inDoubleQuotes) {
-                return i;
+                segments.add(current.toString());
+                current.setLength(0);
+            } else {
+                current.append(ch);
             }
         }
 
-        return -1;
+        segments.add(current.toString());
+        return segments;
+    }
+
+    private static boolean isBuiltinCommand(String command) {
+        return command.equals("echo") || command.equals("type") || command.equals("jobs") || command.equals("exit");
+    }
+
+    private static void executeExternalPipeline(List<ParsedCommand> commands) throws Exception {
+        List<ProcessBuilder> builders = new ArrayList<>();
+
+        for (int i = 0; i < commands.size(); i++) {
+            ParsedCommand parsedCommand = commands.get(i);
+            String command = parsedCommand.arguments.get(0);
+
+            if (!commandExists(command)) {
+                writeError(parsedCommand.stderrFile, parsedCommand.appendStderr, command + ": command not found");
+                return;
+            }
+
+            ProcessBuilder builder = new ProcessBuilder(parsedCommand.arguments);
+
+            if (i == 0) {
+                builder.redirectInput(ProcessBuilder.Redirect.INHERIT);
+            }
+
+            if (parsedCommand.stderrFile == null) {
+                builder.redirectError(ProcessBuilder.Redirect.INHERIT);
+            } else if (parsedCommand.appendStderr) {
+                builder.redirectError(ProcessBuilder.Redirect.appendTo(parsedCommand.stderrFile));
+            } else {
+                builder.redirectError(parsedCommand.stderrFile);
+            }
+
+            if (i == commands.size() - 1) {
+                if (parsedCommand.stdoutFile == null) {
+                    builder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                } else if (parsedCommand.appendStdout) {
+                    builder.redirectOutput(ProcessBuilder.Redirect.appendTo(parsedCommand.stdoutFile));
+                } else {
+                    builder.redirectOutput(parsedCommand.stdoutFile);
+                }
+            }
+
+            builders.add(builder);
+        }
+
+        List<Process> processes = ProcessBuilder.startPipeline(builders);
+        for (Process process : processes) {
+            process.waitFor();
+        }
+    }
+
+    private static void executePipelineWithBuiltins(List<ParsedCommand> commands) throws Exception {
+        File inputFile = null;
+
+        for (int i = 0; i < commands.size(); i++) {
+            ParsedCommand command = commands.get(i);
+            boolean last = i == commands.size() - 1;
+            File outputFile = last ? command.stdoutFile : File.createTempFile("codecrafters-pipe-", ".tmp");
+
+            if (!last) {
+                outputFile.deleteOnExit();
+            }
+
+            String name = command.arguments.get(0);
+
+            if (name.equals("echo")) {
+                String output = String.join(" ", command.arguments.subList(1, command.arguments.size()));
+                writeTextOutput(output, outputFile, command.appendStdout);
+                prepareRedirectFile(command.stderrFile, command.appendStderr);
+            } else if (name.equals("type")) {
+                runTypeBuiltin(command, outputFile);
+            } else if (name.equals("jobs")) {
+                runJobsBuiltin(command, outputFile);
+            } else if (name.equals("exit")) {
+                // exit inside a pipeline should not terminate the shell process
+            } else {
+                if (!commandExists(name)) {
+                    writeError(command.stderrFile, command.appendStderr, name + ": command not found");
+                    return;
+                }
+
+                ProcessBuilder builder = new ProcessBuilder(command.arguments);
+                if (inputFile != null) {
+                    builder.redirectInput(inputFile);
+                } else {
+                    builder.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                }
+
+                if (command.stderrFile == null) {
+                    builder.redirectError(ProcessBuilder.Redirect.INHERIT);
+                } else if (command.appendStderr) {
+                    builder.redirectError(ProcessBuilder.Redirect.appendTo(command.stderrFile));
+                } else {
+                    builder.redirectError(command.stderrFile);
+                }
+
+                if (last) {
+                    if (command.stdoutFile == null) {
+                        builder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    } else if (command.appendStdout) {
+                        builder.redirectOutput(ProcessBuilder.Redirect.appendTo(command.stdoutFile));
+                    } else {
+                        builder.redirectOutput(command.stdoutFile);
+                    }
+                } else {
+                    builder.redirectOutput(outputFile);
+                }
+
+                Process process = builder.start();
+                process.waitFor();
+            }
+
+            if (inputFile != null && !inputFile.equals(outputFile)) {
+                inputFile.delete();
+            }
+            inputFile = outputFile;
+        }
+    }
+
+    private static void runTypeBuiltin(ParsedCommand command, File stdoutFile) throws Exception {
+        if (command.arguments.size() < 2) {
+            return;
+        }
+
+        String target = command.arguments.get(1);
+        String output;
+
+        if (target.equals("echo")) {
+            output = "echo is a shell builtin";
+        } else if (target.equals("exit")) {
+            output = "exit is a shell builtin";
+        } else if (target.equals("type")) {
+            output = "type is a shell builtin";
+        } else if (target.equals("jobs")) {
+            output = "jobs is a shell builtin";
+        } else {
+            String path = System.getenv("PATH");
+            String[] dirs = path.split(File.pathSeparator);
+            String resolvedPath = null;
+
+            for (String dir : dirs) {
+                File file = new File(dir, target);
+
+                if (file.exists() && file.canExecute()) {
+                    resolvedPath = file.getAbsolutePath();
+                    break;
+                }
+            }
+
+            if (resolvedPath == null) {
+                writeError(command.stderrFile, command.appendStderr, target + ": not found");
+                return;
+            }
+
+            output = target + " is " + resolvedPath;
+        }
+
+        writeTextOutput(output, stdoutFile, command.appendStdout);
+        prepareRedirectFile(command.stderrFile, command.appendStderr);
+    }
+
+    private static void runJobsBuiltin(ParsedCommand command, File stdoutFile) throws Exception {
+        StringBuilder output = new StringBuilder();
+
+        for (int i = 0; i < jobs.size(); i++) {
+            output.append(formatJob(jobs.get(i), i == jobs.size() - 1, i == jobs.size() - 2));
+            if (i < jobs.size() - 1) {
+                output.append(System.lineSeparator());
+            }
+        }
+
+        if (output.length() == 0 && stdoutFile == null) {
+            prepareRedirectFile(command.stderrFile, command.appendStderr);
+            return;
+        }
+
+        writeTextOutput(output.toString(), stdoutFile, command.appendStdout);
+        prepareRedirectFile(command.stderrFile, command.appendStderr);
+    }
+
+    private static void writeTextOutput(String output, File stdoutFile, boolean append) throws Exception {
+        if (stdoutFile == null) {
+            System.out.println(output);
+        } else {
+            try (PrintStream out = new PrintStream(new FileOutputStream(stdoutFile, append))) {
+                out.println(output);
+            }
+        }
     }
 
     private static boolean commandExists(String command) {
