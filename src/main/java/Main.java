@@ -592,6 +592,14 @@ public class Main {
     }
 
     private static File resolvePath(String target) {
+        if (target.equals("~")) {
+            return canonicalize(new File(homeDirectory()));
+        }
+
+        if (target.startsWith("~/")) {
+            return canonicalize(new File(homeDirectory(), target.substring(2)));
+        }
+
         File path = new File(target);
 
         if (path.isAbsolute()) {
@@ -607,6 +615,15 @@ public class Main {
         } catch (Exception e) {
             return file.getAbsoluteFile();
         }
+    }
+
+    private static String homeDirectory() {
+        String home = System.getenv("HOME");
+        if (home != null && !home.isEmpty()) {
+            return home;
+        }
+
+        return System.getProperty("user.home");
     }
 
     private static boolean commandExists(String command) {
