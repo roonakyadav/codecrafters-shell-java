@@ -39,6 +39,12 @@ public class Main {
             } else if (input.equals("type type")) {
                 System.out.println("type is a shell builtin");
 
+            } else if (input.equals("type jobs")) {
+                System.out.println("jobs is a shell builtin");
+
+            } else if (input.equals("jobs")) {
+                // Empty implementation for now.
+
             } else if (input.startsWith("type ")) {
                 ParsedCommand parsedCommand = parseCommandLine(input);
                 String command = parsedCommand.arguments.get(1);
