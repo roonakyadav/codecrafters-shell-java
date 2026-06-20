@@ -83,6 +83,12 @@ public class Main {
 
                 ParsedCommand parsedCommand = parseCommandLine(input);
                 List<String> parts = parsedCommand.arguments;
+                boolean background = !parts.isEmpty() && parts.get(parts.size() - 1).equals("&");
+
+                if (background) {
+                    parts.remove(parts.size() - 1);
+                }
+
                 String command = parts.get(0);
 
                 String path = System.getenv("PATH");
@@ -119,7 +125,12 @@ public class Main {
                     }
 
                     Process p = pb.start();
-                    p.waitFor();
+
+                    if (background) {
+                        System.out.println("[1] " + p.pid());
+                    } else {
+                        p.waitFor();
+                    }
                 } else {
                     writeError(parsedCommand.stderrFile, parsedCommand.appendStderr, command + ": command not found");
                 }
