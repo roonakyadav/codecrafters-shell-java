@@ -1,5 +1,7 @@
 import java.util.Scanner;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 public class Main {
     public static void main(String[] args) throws Exception {
@@ -13,7 +15,8 @@ public class Main {
                 break;
 
             } else if (input.startsWith("echo ")) {
-                System.out.println(input.substring(5));
+                List<String> parts = parseArguments(input);
+                System.out.println(String.join(" ", parts.subList(1, parts.size())));
 
             } else if (input.equals("type echo")) {
                 System.out.println("echo is a shell builtin");
@@ -49,8 +52,8 @@ public class Main {
 
             } else {
 
-                String[] parts = input.split(" ");
-                String command = parts[0];
+                List<String> parts = parseArguments(input);
+                String command = parts.get(0);
 
                 String path = System.getenv("PATH");
                 String[] dirs = path.split(File.pathSeparator);
@@ -79,5 +82,36 @@ public class Main {
         }
 
         sc.close();
+    }
+
+    private static List<String> parseArguments(String input) {
+        List<String> args = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean inSingleQuotes = false;
+        boolean buildingArgument = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char ch = input.charAt(i);
+
+            if (ch == '\'') {
+                inSingleQuotes = !inSingleQuotes;
+                buildingArgument = true;
+            } else if (Character.isWhitespace(ch) && !inSingleQuotes) {
+                if (buildingArgument) {
+                    args.add(current.toString());
+                    current.setLength(0);
+                    buildingArgument = false;
+                }
+            } else {
+                current.append(ch);
+                buildingArgument = true;
+            }
+        }
+
+        if (buildingArgument) {
+            args.add(current.toString());
+        }
+
+        return args;
     }
 }
