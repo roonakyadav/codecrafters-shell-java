@@ -28,7 +28,7 @@ public class Main {
                     }
                 }
 
-                touchFile(parsedCommand.stderrFile);
+                prepareRedirectFile(parsedCommand.stderrFile, parsedCommand.appendStderr);
 
             } else if (input.equals("type echo")) {
                 System.out.println("echo is a shell builtin");
@@ -60,7 +60,7 @@ public class Main {
                 }
 
                 if (!found) {
-                    writeError(parsedCommand.stderrFile, command + ": not found");
+                    writeError(parsedCommand.stderrFile, parsedCommand.appendStderr, command + ": not found");
                 } else if (parsedCommand.stdoutFile == null) {
                     System.out.println(command + " is " + resolvedPath);
                 } else {
@@ -70,7 +70,7 @@ public class Main {
                 }
 
                 if (found) {
-                    touchFile(parsedCommand.stderrFile);
+                    prepareRedirectFile(parsedCommand.stderrFile, parsedCommand.appendStderr);
                 }
 
             } else {
@@ -98,6 +98,8 @@ public class Main {
                     pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
                     if (parsedCommand.stderrFile == null) {
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                    } else if (parsedCommand.appendStderr) {
+                        pb.redirectError(ProcessBuilder.Redirect.appendTo(parsedCommand.stderrFile));
                     } else {
                         pb.redirectError(parsedCommand.stderrFile);
                     }
@@ -113,7 +115,7 @@ public class Main {
                     Process p = pb.start();
                     p.waitFor();
                 } else {
-                    writeError(parsedCommand.stderrFile, command + ": command not found");
+                    writeError(parsedCommand.stderrFile, parsedCommand.appendStderr, command + ": command not found");
                 }
             }
         }
@@ -130,6 +132,7 @@ public class Main {
         boolean expectingStdoutFile = false;
         boolean appendStdout = false;
         boolean expectingStderrFile = false;
+        boolean appendStderr = false;
 
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
@@ -138,40 +141,53 @@ public class Main {
                 expectingStdoutFile = true;
                 appendStdout = true;
                 expectingStderrFile = false;
+                appendStderr = false;
                 i += 2;
             } else if (!inSingleQuotes && !inDoubleQuotes && ch == '1' && !buildingArgument && i + 1 < input.length() && input.charAt(i + 1) == '>') {
                 expectingStdoutFile = true;
                 appendStdout = false;
                 expectingStderrFile = false;
+                appendStderr = false;
                 i++;
+            } else if (!inSingleQuotes && !inDoubleQuotes && ch == '2' && !buildingArgument && i + 2 < input.length() && input.charAt(i + 1) == '>' && input.charAt(i + 2) == '>') {
+                expectingStderrFile = true;
+                appendStderr = true;
+                expectingStdoutFile = false;
+                appendStdout = false;
+                i += 2;
             } else if (!inSingleQuotes && !inDoubleQuotes && ch == '2' && !buildingArgument && i + 1 < input.length() && input.charAt(i + 1) == '>') {
                 expectingStderrFile = true;
+                appendStderr = false;
                 expectingStdoutFile = false;
                 appendStdout = false;
                 i++;
             } else if (!inSingleQuotes && !inDoubleQuotes && ch == '>' && i + 1 < input.length() && input.charAt(i + 1) == '>') {
                 if (buildingArgument) {
-                    finishToken(parsedCommand, current, expectingStdoutFile, expectingStderrFile, appendStdout);
+                    finishToken(parsedCommand, current, expectingStdoutFile, expectingStderrFile, appendStdout, appendStderr);
                     expectingStdoutFile = false;
                     expectingStderrFile = false;
                     appendStdout = false;
+                    appendStderr = false;
                     buildingArgument = false;
                 }
                 expectingStdoutFile = true;
                 appendStdout = true;
                 expectingStderrFile = false;
+                appendStderr = false;
                 i++;
             } else if (!inSingleQuotes && !inDoubleQuotes && ch == '>') {
                 if (buildingArgument) {
-                    finishToken(parsedCommand, current, expectingStdoutFile, expectingStderrFile, appendStdout);
+                    finishToken(parsedCommand, current, expectingStdoutFile, expectingStderrFile, appendStdout, appendStderr);
                     expectingStdoutFile = false;
                     expectingStderrFile = false;
                     appendStdout = false;
+                    appendStderr = false;
                     buildingArgument = false;
                 }
                 expectingStdoutFile = true;
                 expectingStderrFile = false;
                 appendStdout = false;
+                appendStderr = false;
             } else if (ch == '\\' && inDoubleQuotes && i + 1 < input.length() && canEscapeInDoubleQuotes(input.charAt(i + 1))) {
                 current.append(input.charAt(++i));
                 buildingArgument = true;
@@ -186,10 +202,11 @@ public class Main {
                 buildingArgument = true;
             } else if (Character.isWhitespace(ch) && !inSingleQuotes && !inDoubleQuotes) {
                 if (buildingArgument) {
-                    finishToken(parsedCommand, current, expectingStdoutFile, expectingStderrFile, appendStdout);
+                    finishToken(parsedCommand, current, expectingStdoutFile, expectingStderrFile, appendStdout, appendStderr);
                     expectingStdoutFile = false;
                     expectingStderrFile = false;
                     appendStdout = false;
+                    appendStderr = false;
                     buildingArgument = false;
                 }
             } else {
@@ -199,13 +216,13 @@ public class Main {
         }
 
         if (buildingArgument) {
-            finishToken(parsedCommand, current, expectingStdoutFile, expectingStderrFile, appendStdout);
+            finishToken(parsedCommand, current, expectingStdoutFile, expectingStderrFile, appendStdout, appendStderr);
         }
 
         return parsedCommand;
     }
 
-    private static void finishToken(ParsedCommand parsedCommand, StringBuilder current, boolean expectingStdoutFile, boolean expectingStderrFile, boolean appendStdout) {
+    private static void finishToken(ParsedCommand parsedCommand, StringBuilder current, boolean expectingStdoutFile, boolean expectingStderrFile, boolean appendStdout, boolean appendStderr) {
         String token = current.toString();
 
         if (expectingStdoutFile) {
@@ -213,26 +230,27 @@ public class Main {
             parsedCommand.appendStdout = appendStdout;
         } else if (expectingStderrFile) {
             parsedCommand.stderrFile = new File(token);
+            parsedCommand.appendStderr = appendStderr;
         } else {
             parsedCommand.arguments.add(token);
         }
         current.setLength(0);
     }
 
-    private static void writeError(File stderrFile, String message) throws Exception {
+    private static void writeError(File stderrFile, boolean append, String message) throws Exception {
         if (stderrFile == null) {
             System.out.println(message);
         } else {
-            try (PrintStream err = new PrintStream(stderrFile)) {
+            try (PrintStream err = new PrintStream(new FileOutputStream(stderrFile, append))) {
                 err.println(message);
             }
         }
     }
 
-    private static void touchFile(File file) throws Exception {
+    private static void prepareRedirectFile(File file, boolean append) throws Exception {
         if (file != null) {
-            try (PrintStream ignored = new PrintStream(file)) {
-                // create/truncate empty file
+            try (PrintStream ignored = new PrintStream(new FileOutputStream(file, append))) {
+                // create or update the redirected file
             }
         }
     }
@@ -246,5 +264,6 @@ public class Main {
         private File stdoutFile;
         private File stderrFile;
         private boolean appendStdout;
+        private boolean appendStderr;
     }
 }
