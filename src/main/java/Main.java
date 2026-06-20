@@ -46,10 +46,16 @@ public class Main {
                 System.out.println("jobs is a shell builtin");
 
             } else if (input.equals("jobs")) {
-                reapCompletedJobs();
-
                 for (int i = 0; i < jobs.size(); i++) {
                     System.out.println(formatJob(jobs.get(i), i == jobs.size() - 1, i == jobs.size() - 2));
+                }
+
+                for (int i = 0; i < jobs.size(); ) {
+                    if (!jobs.get(i).process.isAlive()) {
+                        jobs.remove(i);
+                    } else {
+                        i++;
+                    }
                 }
 
             } else if (input.startsWith("type ")) {
