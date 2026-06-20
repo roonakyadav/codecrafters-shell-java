@@ -4,11 +4,9 @@ import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 
 public class Main {
     private static final List<Job> jobs = new ArrayList<>();
-    private static final AtomicInteger nextJobNumber = new AtomicInteger(1);
 
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
@@ -137,8 +135,8 @@ public class Main {
                     Process p = pb.start();
 
                     if (background) {
-                        int jobNumber = nextJobNumber.getAndIncrement();
-                        jobs.add(new Job(jobNumber, p.pid(), p, backgroundCommand));
+                        int jobNumber = allocateJobNumber();
+                        addJobSorted(new Job(jobNumber, p.pid(), p, backgroundCommand));
                         System.out.println("[" + jobNumber + "] " + p.pid());
                     } else {
                         p.waitFor();
@@ -299,6 +297,32 @@ public class Main {
                 i++;
             }
         }
+    }
+
+    private static int allocateJobNumber() {
+        int candidate = 1;
+        while (true) {
+            boolean inUse = false;
+            for (Job job : jobs) {
+                if (job.number == candidate) {
+                    inUse = true;
+                    break;
+                }
+            }
+
+            if (!inUse) {
+                return candidate;
+            }
+            candidate++;
+        }
+    }
+
+    private static void addJobSorted(Job job) {
+        int index = 0;
+        while (index < jobs.size() && jobs.get(index).number < job.number) {
+            index++;
+        }
+        jobs.add(index, job);
     }
 
     private static String formatJob(Job job, boolean isCurrent, boolean isPrevious) {
