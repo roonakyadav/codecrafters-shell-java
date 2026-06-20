@@ -94,7 +94,10 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
 
-            if (ch == '\'' && !inDoubleQuotes) {
+            if (ch == '\\' && !inSingleQuotes && !inDoubleQuotes && i + 1 < input.length()) {
+                current.append(input.charAt(++i));
+                buildingArgument = true;
+            } else if (ch == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
                 buildingArgument = true;
             } else if (ch == '"' && !inSingleQuotes) {
