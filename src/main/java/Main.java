@@ -134,8 +134,9 @@ public class Main {
                     Process p = pb.start();
 
                     if (background) {
-                        jobs.add(new Job(nextJobNumber.getAndIncrement(), p.pid(), backgroundCommand));
-                        System.out.println("[1] " + p.pid());
+                        int jobNumber = nextJobNumber.getAndIncrement();
+                        jobs.add(new Job(jobNumber, p.pid(), backgroundCommand));
+                        System.out.println("[" + jobNumber + "] " + p.pid());
                     } else {
                         p.waitFor();
                     }
