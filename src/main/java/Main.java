@@ -19,6 +19,9 @@ public class Main {
             if (input.equals("exit")) {
                 break;
 
+            } else if (isPipeline(input)) {
+                executePipeline(input);
+
             } else if (input.startsWith("echo ")) {
                 ParsedCommand parsedCommand = parseCommandLine(input);
                 String output = String.join(" ", parsedCommand.arguments.subList(1, parsedCommand.arguments.size()));
@@ -286,6 +289,101 @@ public class Main {
                 // create or update the redirected file
             }
         }
+    }
+
+    private static void executePipeline(String input) throws Exception {
+        int separator = findPipelineSeparator(input);
+        String leftInput = input.substring(0, separator);
+        String rightInput = input.substring(separator + 1);
+
+        ParsedCommand leftCommand = parseCommandLine(leftInput);
+        ParsedCommand rightCommand = parseCommandLine(rightInput);
+
+        if (leftCommand.arguments.isEmpty() || rightCommand.arguments.isEmpty()) {
+            return;
+        }
+
+        if (!commandExists(leftCommand.arguments.get(0))) {
+            writeError(leftCommand.stderrFile, leftCommand.appendStderr, leftCommand.arguments.get(0) + ": command not found");
+            return;
+        }
+
+        if (!commandExists(rightCommand.arguments.get(0))) {
+            writeError(rightCommand.stderrFile, rightCommand.appendStderr, rightCommand.arguments.get(0) + ": command not found");
+            return;
+        }
+
+        ProcessBuilder leftBuilder = new ProcessBuilder(leftCommand.arguments);
+        leftBuilder.redirectInput(ProcessBuilder.Redirect.INHERIT);
+        if (leftCommand.stderrFile == null) {
+            leftBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+        } else if (leftCommand.appendStderr) {
+            leftBuilder.redirectError(ProcessBuilder.Redirect.appendTo(leftCommand.stderrFile));
+        } else {
+            leftBuilder.redirectError(leftCommand.stderrFile);
+        }
+
+        ProcessBuilder rightBuilder = new ProcessBuilder(rightCommand.arguments);
+        if (rightCommand.stderrFile == null) {
+            rightBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+        } else if (rightCommand.appendStderr) {
+            rightBuilder.redirectError(ProcessBuilder.Redirect.appendTo(rightCommand.stderrFile));
+        } else {
+            rightBuilder.redirectError(rightCommand.stderrFile);
+        }
+
+        if (rightCommand.stdoutFile == null) {
+            rightBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+        } else if (rightCommand.appendStdout) {
+            rightBuilder.redirectOutput(ProcessBuilder.Redirect.appendTo(rightCommand.stdoutFile));
+        } else {
+            rightBuilder.redirectOutput(rightCommand.stdoutFile);
+        }
+
+        List<Process> processes = ProcessBuilder.startPipeline(List.of(leftBuilder, rightBuilder));
+        for (Process process : processes) {
+            process.waitFor();
+        }
+    }
+
+    private static boolean isPipeline(String input) {
+        return findPipelineSeparator(input) >= 0;
+    }
+
+    private static int findPipelineSeparator(String input) {
+        boolean inSingleQuotes = false;
+        boolean inDoubleQuotes = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char ch = input.charAt(i);
+
+            if (ch == '\\' && !inSingleQuotes && !inDoubleQuotes && i + 1 < input.length()) {
+                i++;
+            } else if (ch == '\'' && !inDoubleQuotes) {
+                inSingleQuotes = !inSingleQuotes;
+            } else if (ch == '"' && !inSingleQuotes) {
+                inDoubleQuotes = !inDoubleQuotes;
+            } else if (ch == '|' && !inSingleQuotes && !inDoubleQuotes) {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static boolean commandExists(String command) {
+        String path = System.getenv("PATH");
+        String[] dirs = path.split(File.pathSeparator);
+
+        for (String dir : dirs) {
+            File file = new File(dir, command);
+
+            if (file.exists() && file.canExecute()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void reapCompletedJobs() {
