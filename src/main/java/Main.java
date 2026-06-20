@@ -94,7 +94,10 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
 
-            if (ch == '\\' && !inSingleQuotes && !inDoubleQuotes && i + 1 < input.length()) {
+            if (ch == '\\' && inDoubleQuotes && i + 1 < input.length() && canEscapeInDoubleQuotes(input.charAt(i + 1))) {
+                current.append(input.charAt(++i));
+                buildingArgument = true;
+            } else if (ch == '\\' && !inSingleQuotes && !inDoubleQuotes && i + 1 < input.length()) {
                 current.append(input.charAt(++i));
                 buildingArgument = true;
             } else if (ch == '\'' && !inDoubleQuotes) {
@@ -120,5 +123,9 @@ public class Main {
         }
 
         return args;
+    }
+
+    private static boolean canEscapeInDoubleQuotes(char ch) {
+        return ch == '$' || ch == '`' || ch == '"' || ch == '\\' || ch == '\n';
     }
 }
