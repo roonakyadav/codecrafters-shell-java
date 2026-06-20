@@ -4,8 +4,12 @@ import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class Main {
+    private static final List<Job> jobs = new ArrayList<>();
+    private static final AtomicInteger nextJobNumber = new AtomicInteger(1);
+
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
 
@@ -43,7 +47,9 @@ public class Main {
                 System.out.println("jobs is a shell builtin");
 
             } else if (input.equals("jobs")) {
-                // Empty implementation for now.
+                for (Job job : jobs) {
+                    System.out.println(formatJob(job));
+                }
 
             } else if (input.startsWith("type ")) {
                 ParsedCommand parsedCommand = parseCommandLine(input);
@@ -84,6 +90,7 @@ public class Main {
                 ParsedCommand parsedCommand = parseCommandLine(input);
                 List<String> parts = parsedCommand.arguments;
                 boolean background = !parts.isEmpty() && parts.get(parts.size() - 1).equals("&");
+                String backgroundCommand = background ? input.trim() : null;
 
                 if (background) {
                     parts.remove(parts.size() - 1);
@@ -127,6 +134,7 @@ public class Main {
                     Process p = pb.start();
 
                     if (background) {
+                        jobs.add(new Job(nextJobNumber.getAndIncrement(), p.pid(), backgroundCommand));
                         System.out.println("[1] " + p.pid());
                     } else {
                         p.waitFor();
@@ -272,6 +280,18 @@ public class Main {
         }
     }
 
+    private static String formatJob(Job job) {
+        return "[" + job.number + "]+  " + padRight(job.status, 24) + " " + job.command;
+    }
+
+    private static String padRight(String value, int width) {
+        StringBuilder padded = new StringBuilder(value);
+        while (padded.length() < width) {
+            padded.append(' ');
+        }
+        return padded.toString();
+    }
+
     private static boolean canEscapeInDoubleQuotes(char ch) {
         return ch == '$' || ch == '`' || ch == '"' || ch == '\\' || ch == '\n';
     }
@@ -282,5 +302,18 @@ public class Main {
         private File stderrFile;
         private boolean appendStdout;
         private boolean appendStderr;
+    }
+
+    private static class Job {
+        private final int number;
+        private final long pid;
+        private final String command;
+        private final String status = "Running";
+
+        private Job(int number, long pid, String command) {
+            this.number = number;
+            this.pid = pid;
+            this.command = command;
+        }
     }
 }
