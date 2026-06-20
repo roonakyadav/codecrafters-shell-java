@@ -68,7 +68,7 @@ public class Main {
                     File targetDir = resolvePath(target);
 
                     if (targetDir.exists() && targetDir.isDirectory()) {
-                        currentDirectory = targetDir;
+                        currentDirectory = canonicalize(targetDir);
                     } else {
                         writeError(null, false, "cd: " + target + ": No such file or directory");
                     }
@@ -462,7 +462,7 @@ public class Main {
                     File targetDir = resolvePath(target);
 
                     if (targetDir.exists() && targetDir.isDirectory()) {
-                        currentDirectory = targetDir;
+                        currentDirectory = canonicalize(targetDir);
                     } else {
                         writeError(command.stderrFile, command.appendStderr, "cd: " + target + ": No such file or directory");
                     }
@@ -595,10 +595,18 @@ public class Main {
         File path = new File(target);
 
         if (path.isAbsolute()) {
-            return path;
+            return canonicalize(path);
         }
 
-        return new File(currentDirectory, target);
+        return canonicalize(new File(currentDirectory, target));
+    }
+
+    private static File canonicalize(File file) {
+        try {
+            return file.getCanonicalFile();
+        } catch (Exception e) {
+            return file.getAbsoluteFile();
+        }
     }
 
     private static boolean commandExists(String command) {
