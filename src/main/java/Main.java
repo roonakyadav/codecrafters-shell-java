@@ -14,6 +14,7 @@ public class Main {
         Scanner sc = new Scanner(System.in);
 
         while (true) {
+            reapCompletedJobs();
             System.out.print("$ ");
             String input = sc.nextLine();
 
@@ -285,6 +286,23 @@ public class Main {
         if (file != null) {
             try (PrintStream ignored = new PrintStream(new FileOutputStream(file, append))) {
                 // create or update the redirected file
+            }
+        }
+    }
+
+    private static void reapCompletedJobs() {
+        for (int i = 0; i < jobs.size(); i++) {
+            Job job = jobs.get(i);
+            if (!job.process.isAlive()) {
+                System.out.println(formatJob(job, i == jobs.size() - 1, i == jobs.size() - 2));
+            }
+        }
+
+        for (int i = 0; i < jobs.size(); ) {
+            if (!jobs.get(i).process.isAlive()) {
+                jobs.remove(i);
+            } else {
+                i++;
             }
         }
     }
