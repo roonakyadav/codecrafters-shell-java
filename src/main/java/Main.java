@@ -300,21 +300,11 @@ public class Main {
     }
 
     private static int allocateJobNumber() {
-        int candidate = 1;
-        while (true) {
-            boolean inUse = false;
-            for (Job job : jobs) {
-                if (job.number == candidate) {
-                    inUse = true;
-                    break;
-                }
-            }
-
-            if (!inUse) {
-                return candidate;
-            }
-            candidate++;
+        if (jobs.isEmpty()) {
+            return 1;
         }
+
+        return jobs.get(jobs.size() - 1).number + 1;
     }
 
     private static void addJobSorted(Job job) {
